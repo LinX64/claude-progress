@@ -1,0 +1,45 @@
+name: Release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Tag is on master
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/master || { echo "tag $GITHUB_REF_NAME is not on master" >&2; exit 1; }
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Tag matches manifests
+        run: tools/check-versions.sh "${GITHUB_REF_NAME#v}"
+      - name: Install Claude Code
+        run: npm install -g --no-audit --no-fund @anthropic-ai/claude-code
+      - name: Validate and test
+        run: |
+          claude plugin validate .
+          claude plugin test .
+      - name: Release notes from CHANGELOG
+        run: tools/changelog-section.sh "${GITHUB_REF_NAME#v}" > notes.md
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release edit "$GITHUB_REF_NAME" --notes-file notes.md
+          else
+            gh release create "$GITHUB_REF_NAME" --title "progress $GITHUB_REF_NAME" --notes-file notes.md --verify-tag
+          fi
