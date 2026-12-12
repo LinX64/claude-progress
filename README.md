@@ -1,7 +1,7 @@
 <img src="./.github/assets/banner.svg" alt="progress, a live plan for Claude Code" width="100%" />
 
 <p align="center">
-  <a href="https://github.com/LinX64/claude-progress/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/LinX64/claude-progress/ci.yml?branch=main&style=for-the-badge&labelColor=000000&label=CI" /></a>
+  <a href="https://github.com/LinX64/claude-progress/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/LinX64/claude-progress/ci.yml?branch=master&style=for-the-badge&labelColor=000000&label=CI" /></a>
   <a href="./.claude-plugin/plugin.json"><img alt="Version" src="https://img.shields.io/github/package-json/v/LinX64/claude-progress?filename=.claude-plugin%2Fplugin.json&style=for-the-badge&labelColor=000000&color=D77757" /></a>
   <a href="#install"><img alt="Claude Code plugin marketplace" src="https://img.shields.io/badge/Claude%20Code-plugin%20marketplace-D77757.svg?style=for-the-badge&labelColor=000000" /></a>
   <a href="./LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green.svg?style=for-the-badge&labelColor=000000" /></a>
@@ -86,7 +86,7 @@ claude plugin validate ./claude-progress
 claude plugin test ./claude-progress
 ```
 
-CI runs the same validate and test on every push to `main` and every pull request.
+Branches follow git flow: `master` is what the marketplace installs, `develop` is integration. Every change lands through a pull request: features into `develop`, releases from `develop` into `master`. CI runs validate, test and a version check on every push and pull request to either branch. Pushing a `vX.Y.Z` tag publishes the GitHub Release from that version's CHANGELOG section.
 
 ## Support
 
