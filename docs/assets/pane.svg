@@ -20,7 +20,7 @@
 <text x="60.0" y="220" fill="#8A8A8A" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="15" xml:space="preserve" textLength="54.0" lengthAdjust="spacingAndGlyphs">░░░░░░</text>
 <text x="114.0" y="220" fill="#E6E6E6" font-weight="700" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="15" xml:space="preserve" textLength="72.0" lengthAdjust="spacingAndGlyphs"> 40% 2/5</text>
 <text x="186.0" y="220" fill="#8A8A8A" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="15" xml:space="preserve" textLength="144.0" lengthAdjust="spacingAndGlyphs"> Ship CSV import</text>
-<text x="510.0" y="220" fill="#8A8A8A" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="15" xml:space="preserve" textLength="36.0" lengthAdjust="spacingAndGlyphs">~22m</text>
+<text x="510.0" y="220" fill="#8A8A8A" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="15" xml:space="preserve" textLength="36.0" lengthAdjust="spacingAndGlyphs">~19m</text>
 <text x="24.0" y="240" fill="#4EBA65" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="15" xml:space="preserve" textLength="18.0" lengthAdjust="spacingAndGlyphs">● </text>
 <text x="42.0" y="240" fill="#8A8A8A" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="15" xml:space="preserve" textLength="117.0" lengthAdjust="spacingAndGlyphs">Read the spec</text>
 <text x="159.0" y="240" fill="#8A8A8A" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="15" xml:space="preserve" textLength="72.0" lengthAdjust="spacingAndGlyphs"> 3 cases</text>
@@ -56,7 +56,6 @@
 <text x="123.0" y="480" fill="#4EBA65" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="15" xml:space="preserve" textLength="180.0" lengthAdjust="spacingAndGlyphs">▃▄▅▅▆▆▅▄▄▃▃▂▂▃▄▄▃▂▂▁</text>
 <text x="303.0" y="480" fill="#8A8A8A" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="15" xml:space="preserve" textLength="90.0" lengthAdjust="spacingAndGlyphs">  gradle 1</text>
 <text x="24.0" y="500" fill="#8A8A8A" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="15" xml:space="preserve" textLength="27.0" lengthAdjust="spacingAndGlyphs">PR </text>
-<text x="51.0" y="500" fill="#4EBA65" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="15" xml:space="preserve" textLength="36.0" lengthAdjust="spacingAndGlyphs">✓#42</text>
-<text x="87.0" y="500" fill="#8A8A8A" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="15" xml:space="preserve" textLength="90.0" lengthAdjust="spacingAndGlyphs"> · 3 green</text>
+<text x="51.0" y="500" fill="#4EBA65" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="15" xml:space="preserve" textLength="63.0" lengthAdjust="spacingAndGlyphs">3 green</text>
 <text x="24.0" y="520" fill="#8A8A8A" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="15" xml:space="preserve" textLength="315.0" lengthAdjust="spacingAndGlyphs">⎇ feature/csv-import · 4 changed ↑2</text>
 </svg>

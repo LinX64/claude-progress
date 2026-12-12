@@ -39,7 +39,8 @@ body {
 a { color: inherit; }
 .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
 .skip { position: absolute; left: -999px; }
-.skip:focus { left: 16px; top: 16px; background: var(--accent); color: #000; padding: 8px 12px; border-radius: 8px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.skip:focus { z-index: 100; left: 16px; top: 16px; background: var(--accent); color: #000; padding: 8px 12px; border-radius: 8px; }
 
 header.nav { position: sticky; top: 0; z-index: 10; backdrop-filter: blur(12px); background: rgba(14, 14, 14, 0.8); border-bottom: 1px solid var(--line); }
 header.nav .wrap { display: flex; align-items: center; justify-content: space-between; height: 60px; }
@@ -147,7 +148,7 @@ footer a { color: var(--muted); }
         </div>
         <div class="install" id="install">
           <code id="cmd"><span class="p">/</span>plugin install progress --marketplace LinX64/claude-progress</code>
-          <button class="copy" type="button" data-copy="cmd" aria-label="Copy the install command">Copy</button>
+          <button class="copy" type="button" data-copy="cmd">Copy</button><span class="sr" aria-live="polite" id="copy-status"></span>
         </div>
       </div>
       <img class="shot" src="assets/pane.svg" width="570" height="548" alt="The progress pane: a question that needs you, the running step with its timer and bar, the five-step plan, two running agents and system status">
@@ -157,17 +158,17 @@ footer a { color: var(--muted); }
   <section id="features">
     <div class="wrap">
       <h2>Everything that matters, nothing that doesn't</h2>
-      <p class="sub">The pane is a short list of sections, in order of what you should look at first. Raw shell commands never show; you see tasks, not noise.</p>
+      <p class="sub">The pane is a short list of sections, in order of what you should look at first. The AGENTS section lists tasks, never raw shell commands.</p>
       <div class="grid">
         <article class="card"><h3><span class="tag t-warn">NEEDS YOU</span></h3><p>An open question, a blocked step, failing CI or a hot machine. When this section is empty, nothing is waiting on you.</p></article>
         <article class="card"><h3><span class="tag t-now">NOW</span></h3><p>The step running right now, its timer, and a bar that fills against its estimate, so you know when a step runs long.</p></article>
-        <article class="card"><h3><span class="tag t-plan">PLAN</span></h3><p>Every step with its estimate, time taken and a short note. The plan survives <code>/clear</code> and compaction.</p></article>
+        <article class="card"><h3><span class="tag t-plan">PLAN</span></h3><p>Every step with its estimate, time taken and a short note. The plan comes back after <code>/clear</code> in the same folder.</p></article>
         <article class="card"><h3><span class="tag t-agents">AGENTS</span></h3><p>Subagents and workflows that are running, coloured by model. Finished ones fold into a single line.</p></article>
-        <article class="card"><h3><span class="tag t-sys">SYSTEM</span></h3><p>A CPU load sparkline, running builds, simulators and emulators, open PRs with their CI, and your git branch.</p></article>
-        <article class="card"><h3><span class="tag t-band">BAND</span></h3><p>One line above the prompt that never changes height: a step track, the count, the estimate and the running step.</p></article>
+        <article class="card"><h3><span class="tag t-sys">SYSTEM</span></h3><p>A CPU load sparkline, running builds, simulators and emulators, a connected phone, open PRs with their CI, and your git branch.</p></article>
+        <article class="card"><h3><span class="tag t-band">BAND</span></h3><p>One line above the prompt that never changes height: a step track, the count, the estimate, the running or blocked step and one status chip.</p></article>
       </div>
       <div class="band">
-        <img class="shot" src="assets/band.svg" width="588" height="88" alt="The band above the prompt: two done steps, the running step Write the parser, 2 of 5, about 22 minutes left">
+        <img class="shot" src="assets/band.svg" width="588" height="88" alt="The band above the prompt: two done steps, the running step Write the parser, 2 of 5, about 19 minutes left">
       </div>
     </div>
   </section>
@@ -179,7 +180,7 @@ footer a { color: var(--muted); }
       <ol class="steps">
         <li><strong>Claude plans</strong>The mod gives Claude a <code>plan</code> tool. For any task with two or more steps, Claude sends the steps with an estimate for each.</li>
         <li><strong>The mod draws</strong>Each update redraws the pane and band. Tool rows are hidden from the transcript; failed calls still show.</li>
-        <li><strong>You glance</strong>Replies shrink to a few lines. When a long turn ends, or Claude is blocked or asks you something, you get a notice.</li>
+        <li><strong>You glance</strong>Replies shrink to a few lines. When a turn over two minutes ends, Claude is blocked or asks you something, or the machine runs hot, you get a notice.</li>
       </ol>
     </div>
   </section>
@@ -214,10 +215,12 @@ document.querySelectorAll('[data-copy]').forEach(button => {
     try {
       await navigator.clipboard.writeText(text)
       button.textContent = 'Copied'
+      document.getElementById('copy-status').textContent = 'Install command copied'
       button.dataset.done = 'true'
       setTimeout(() => { button.textContent = 'Copy'; button.dataset.done = 'false' }, 1800)
     } catch {
       button.textContent = 'Select it'
+      document.getElementById('copy-status').textContent = 'Copy failed, select the command by hand'
     }
   })
 })

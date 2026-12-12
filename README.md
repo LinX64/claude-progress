@@ -32,13 +32,13 @@ Claude sends its plan to the mod as steps with time estimates. The mod draws the
 - **NOW**: the running step, its timer and a bar against its estimate
 - **PLAN**: every step with its estimate, time taken and a short note
 - **AGENTS**: subagents and workflows that are running, coloured by model. Finished ones fold into one line. Raw shell commands are never shown
-- **SYSTEM**: load sparkline, Gradle/simulator/emulator counts, open PRs with CI, git branch
+- **SYSTEM**: load sparkline, Gradle/simulator/emulator counts, connected phone, open PRs with CI, git branch
 
 </td>
 </tr>
 </table>
 
-**The band** sits above the prompt: one line, always the same height.
+**The band** sits above the prompt: one line, always the same height, with the step track, the running or blocked step and one status chip.
 
 <img src="./.github/assets/band.svg" alt="The band above the prompt: step track, count, estimate and running step" width="70%" />
 
@@ -46,8 +46,8 @@ Claude sends its plan to the mod as steps with time estimates. The mod draws the
 
 - The mod gives Claude a `plan` tool and a short instruction: for any task with 2 or more steps, send the full step list and update it as each step starts, ends or gets blocked.
 - Tool rows are hidden from the transcript, so it shows what changed instead of every command. Failed calls still show.
-- The plan survives `/clear` and compaction.
-- When a long turn ends, or when Claude is blocked or asks you something, you get a notice.
+- The plan comes back after `/clear` in the same folder.
+- When a turn over two minutes ends, Claude is blocked or asks you something, or the machine runs hot, you get a notice.
 
 | Command | Does |
 | --- | --- |
@@ -75,7 +75,7 @@ In the desktop app: click **+** next to the prompt box, then **Plugins**, **Add 
 ## Requirements
 
 - A recent Claude Code that loads hooks-module mods.
-- The SYSTEM section reads macOS tools (`pmset`, `sysctl`). It also uses `gh`, `git` and `adb` when they are installed, and leaves out what it cannot read.
+- The SYSTEM section uses macOS shell tools (`pmset`, `sysctl`, `ps`, `pgrep`, `nc`). It also uses `gh`, `git` and `adb` when they are installed, and leaves out what it cannot read.
 
 ## Develop
 
@@ -86,7 +86,7 @@ claude plugin validate ./claude-progress
 claude plugin test ./claude-progress
 ```
 
-CI runs the same validate and test on every push and pull request.
+CI runs the same validate and test on every push to `main` and every pull request.
 
 ## Support
 

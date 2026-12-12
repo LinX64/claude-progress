@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - One-line band above the prompt that shows the current step at a glance.
 - `plan` tool that Claude uses to send steps with time estimates.
 - AGENTS section shows running subagents and named workflows, coloured by model. Finished ones fold into one line. Raw shell commands are never shown.
-- The plan survives `/clear` and context compaction.
+- The plan comes back after `/clear` in the same folder.
 - `/progress` and `/heat` commands.
 - Tool rows are hidden from the transcript, except failed calls.
 - Notice when a long turn ends, when Claude is blocked, or when Claude asks something.
