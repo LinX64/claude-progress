@@ -5,7 +5,10 @@
   <a href="./.claude-plugin/plugin.json"><img alt="Version" src="https://img.shields.io/github/package-json/v/LinX64/claude-progress?filename=.claude-plugin%2Fplugin.json&style=for-the-badge&labelColor=000000&color=D77757" /></a>
   <a href="#install"><img alt="Claude Code plugin marketplace" src="https://img.shields.io/badge/Claude%20Code-plugin%20marketplace-D77757.svg?style=for-the-badge&labelColor=000000" /></a>
   <a href="./LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green.svg?style=for-the-badge&labelColor=000000" /></a>
+  <a href="https://github.com/sponsors/LinX64"><img alt="Sponsor" src="https://img.shields.io/badge/sponsor-%E2%99%A5-EA4AAA.svg?style=for-the-badge&labelColor=000000" /></a>
 </p>
+
+<p align="center"><a href="https://linx64.github.io/claude-progress/">Website</a> · <a href="#install">Install</a> · <a href="https://github.com/sponsors/LinX64">Sponsor</a></p>
 
 # progress
 
@@ -84,6 +87,10 @@ claude plugin test ./claude-progress
 ```
 
 CI runs the same validate and test on every push and pull request.
+
+## Support
+
+If progress saves you time, you can [sponsor its development](https://github.com/sponsors/LinX64). A star helps others find it too.
 
 ## License
 

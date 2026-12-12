@@ -8,8 +8,11 @@
       "name": "progress",
       "source": "./",
       "description": "Live plan beside the chat: steps with ETAs, running agents, heat, PRs and git",
-      "version": "0.2.0",
+      "version": "1.0.0",
       "category": "productivity"
     }
-  ]
+  ],
+  "metadata": {
+    "description": "A live plan for Claude Code, beside the chat"
+  }
 }
