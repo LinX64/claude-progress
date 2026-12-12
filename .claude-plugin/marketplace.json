@@ -1,0 +1,5 @@
+{
+  "name": "progress",
+  "owner": { "name": "LinX64" },
+  "plugins": [{ "name": "progress", "source": "./" }]
+}
