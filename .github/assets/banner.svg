@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300">
+<defs>
+<linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1A1310"/><stop offset="1" stop-color="#0E0E0E"/></linearGradient>
+<radialGradient id="glow" cx="0.82" cy="0.2" r="0.6"><stop offset="0" stop-color="#D77757" stop-opacity="0.35"/><stop offset="1" stop-color="#D77757" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="1200" height="300" rx="20" fill="url(#g)"/>
+<rect width="1200" height="300" rx="20" fill="url(#glow)"/>
+<text x="72" y="132" fill="#F2F2F2" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="72" font-weight="700">progress</text>
+<text x="72" y="182" fill="#A8A8A8" font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="28">A live plan for Claude Code, drawn beside the chat.</text>
+<g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="24">
+<line x1="84" y1="236" x2="164" y2="236" stroke="#4EBA65" stroke-width="4"/>
+<line x1="164" y1="236" x2="284" y2="236" stroke="#8A8A8A" stroke-width="3" stroke-dasharray="6 6"/>
+<circle cx="84" cy="236" r="11" fill="#4EBA65"/>
+<circle cx="124" cy="236" r="11" fill="#4EBA65"/>
+<circle cx="164" cy="236" r="12" fill="#D77757"/><circle cx="164" cy="236" r="18" fill="none" stroke="#D77757" stroke-opacity="0.45" stroke-width="3"/>
+<circle cx="224" cy="236" r="10" fill="#0E0E0E" stroke="#8A8A8A" stroke-width="3"/>
+<circle cx="284" cy="236" r="10" fill="#0E0E0E" stroke="#8A8A8A" stroke-width="3"/>
+<text x="318" y="244" fill="#8A8A8A">2/5 ~22m</text>
+<text x="458" y="244" fill="#D77757" font-weight="700">Write the parser</text>
+<text x="710" y="244" fill="#8A8A8A">4m 12s</text>
+</g>
+</svg>

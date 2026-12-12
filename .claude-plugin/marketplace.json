@@ -1,5 +1,15 @@
 {
   "name": "progress",
-  "owner": { "name": "LinX64" },
-  "plugins": [{ "name": "progress", "source": "./" }]
+  "owner": {
+    "name": "LinX64"
+  },
+  "plugins": [
+    {
+      "name": "progress",
+      "source": "./",
+      "description": "Live plan beside the chat: steps with ETAs, running agents, heat, PRs and git",
+      "version": "0.2.0",
+      "category": "productivity"
+    }
+  ]
 }

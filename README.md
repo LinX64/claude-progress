@@ -1,13 +1,55 @@
+<img src="./.github/assets/banner.svg" alt="progress, a live plan for Claude Code" width="100%" />
+
+<p align="center">
+  <a href="https://github.com/LinX64/claude-progress/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/LinX64/claude-progress/ci.yml?branch=main&style=for-the-badge&labelColor=000000&label=CI" /></a>
+  <a href="./.claude-plugin/plugin.json"><img alt="Version" src="https://img.shields.io/github/package-json/v/LinX64/claude-progress?filename=.claude-plugin%2Fplugin.json&style=for-the-badge&labelColor=000000&color=D77757" /></a>
+  <a href="#install"><img alt="Claude Code plugin marketplace" src="https://img.shields.io/badge/Claude%20Code-plugin%20marketplace-D77757.svg?style=for-the-badge&labelColor=000000" /></a>
+  <a href="./LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green.svg?style=for-the-badge&labelColor=000000" /></a>
+</p>
+
 # progress
 
-A Claude Code mod that draws Claude's work as a live plan beside the chat, instead of long chat text.
+**progress** is a Claude Code mod that turns Claude's work into a live plan you can glance at, so the chat can stay short.
+Claude sends its plan to the mod as steps with time estimates. The mod draws them with timers and a progress bar, next to the agents running for it and the state of your machine and repo.
 
-- **Band** above the prompt: one line with a step track, done/total, ETA and the running step.
-- **Pane** (`/progress`): NEEDS YOU (questions, blocked steps, failing CI, heat), NOW (running step and progress bar), PLAN (steps with ETAs and notes), AGENTS (running subagents and workflows with their model; no raw commands), SYSTEM (load sparkline, Gradle/simulator/emulator counts, open PRs, git branch).
-- Gives Claude a `plan` tool and asks it to keep chat replies short.
-- `/heat` refreshes the heat status.
+```
+/plugin install progress --marketplace LinX64/claude-progress
+```
 
-The SYSTEM section reads macOS tools (`pmset`, `sysctl`) and, when present, `gh`, `git` and `adb`.
+## What you see
+
+<table>
+<tr>
+<td width="58%"><img src="./.github/assets/pane.svg" alt="The progress pane: needs you, now, plan, agents and system sections" /></td>
+<td>
+
+**The pane** (`/progress`) is docked beside the chat.
+
+- **NEEDS YOU**: an open question, a blocked step, failing CI, a hot machine
+- **NOW**: the running step, its timer and a bar against its estimate
+- **PLAN**: every step with its estimate, time taken and a short note
+- **AGENTS**: subagents and workflows that are running, coloured by model. Finished ones fold into one line. Raw shell commands are never shown
+- **SYSTEM**: load sparkline, Gradle/simulator/emulator counts, open PRs with CI, git branch
+
+</td>
+</tr>
+</table>
+
+**The band** sits above the prompt: one line, always the same height.
+
+<img src="./.github/assets/band.svg" alt="The band above the prompt: step track, count, estimate and running step" width="70%" />
+
+## How it works
+
+- The mod gives Claude a `plan` tool and a short instruction: for any task with 2 or more steps, send the full step list and update it as each step starts, ends or gets blocked.
+- Tool rows are hidden from the transcript, so it shows what changed instead of every command. Failed calls still show.
+- The plan survives `/clear` and compaction.
+- When a long turn ends, or when Claude is blocked or asks you something, you get a notice.
+
+| Command | Does |
+| --- | --- |
+| `/progress` | Open the pane |
+| `/heat` | Open the pane and refresh the machine status |
 
 ## Install
 
@@ -17,7 +59,7 @@ At the prompt of a Claude Code terminal session:
 /plugin install progress --marketplace LinX64/claude-progress
 ```
 
-Answer `y` to add the marketplace, then pick a scope.
+Answer `y` to add the marketplace, then pick a scope (the user scope loads it in every session).
 
 From a shell:
 
@@ -25,4 +67,24 @@ From a shell:
 claude plugin install progress --marketplace LinX64/claude-progress
 ```
 
-In the desktop app: click + next to the prompt box, then Plugins, Add marketplace with `LinX64/claude-progress`, then Add plugin.
+In the desktop app: click **+** next to the prompt box, then **Plugins**, **Add marketplace** with `LinX64/claude-progress`, then **Add plugin**.
+
+## Requirements
+
+- A recent Claude Code that loads hooks-module mods.
+- The SYSTEM section reads macOS tools (`pmset`, `sysctl`). It also uses `gh`, `git` and `adb` when they are installed, and leaves out what it cannot read.
+
+## Develop
+
+```bash
+git clone https://github.com/LinX64/claude-progress
+claude --plugin-dir ./claude-progress   # a session with the mod loaded
+claude plugin validate ./claude-progress
+claude plugin test ./claude-progress
+```
+
+CI runs the same validate and test on every push and pull request.
+
+## License
+
+[MIT](./LICENSE)

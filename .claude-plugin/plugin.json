@@ -1,1 +1,19 @@
-{ "name": "progress", "version": "0.2.0", "description": "Live visual plan beside the chat: step checklist with ETAs, running agents, Mac heat, PRs and git state in a pane and a one-line band", "types": "./types/index.d.ts" }
+{
+  "name": "progress",
+  "version": "0.2.0",
+  "description": "Live visual plan beside the chat: step checklist with ETAs, running agents, Mac heat, PRs and git state in a pane and a one-line band",
+  "types": "./types/index.d.ts",
+  "author": {
+    "name": "LinX64"
+  },
+  "homepage": "https://github.com/LinX64/claude-progress",
+  "repository": "https://github.com/LinX64/claude-progress",
+  "license": "MIT",
+  "keywords": [
+    "progress",
+    "plan",
+    "pane",
+    "statusline",
+    "agents"
+  ]
+}
