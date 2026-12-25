@@ -139,7 +139,7 @@ footer a { color: var(--muted); }
   <div class="hero" id="top">
     <div class="wrap">
       <div>
-        <span class="eyebrow">Claude Code mod · open source · v1.0.0</span>
+        <span class="eyebrow">Claude Code mod · open source · v1.1.0</span>
         <h1>See what Claude is doing. <em>At a glance.</em></h1>
         <p class="lede">progress turns Claude's work into a live plan beside the chat: steps with estimates and timers, the subagents running for it, and the state of your machine and repo. The chat stays short.</p>
         <div class="cta">
@@ -151,18 +151,18 @@ footer a { color: var(--muted); }
           <button class="copy" type="button" data-copy="cmd">Copy</button><span class="sr" aria-live="polite" id="copy-status"></span>
         </div>
       </div>
-      <img class="shot" src="assets/pane.svg" width="570" height="548" alt="The progress pane: a question that needs you, the running step with its timer and bar, the five-step plan, two running agents and system status">
+      <img class="shot" src="assets/pane.svg" width="570" height="428" alt="The progress pane: the goal with its bar, a question for you, the five-step plan, two running agents and system status, with Stop and Close buttons">
     </div>
   </div>
 
   <section id="features">
     <div class="wrap">
       <h2>Everything that matters, nothing that doesn't</h2>
-      <p class="sub">The pane is a short list of sections, in order of what you should look at first. The AGENTS section lists tasks, never raw shell commands.</p>
+      <p class="sub">The pane shows the plan first, then what waits on you. It lists tasks, never raw shell commands.</p>
       <div class="grid">
-        <article class="card"><h3><span class="tag t-warn">NEEDS YOU</span></h3><p>An open question, a blocked step, failing CI or a hot machine. When this section is empty, nothing is waiting on you.</p></article>
-        <article class="card"><h3><span class="tag t-now">NOW</span></h3><p>The step running right now, its timer, and a bar that fills against its estimate, so you know when a step runs long.</p></article>
-        <article class="card"><h3><span class="tag t-plan">PLAN</span></h3><p>Every step with its estimate, time taken and a short note. The plan comes back after <code>/clear</code> in the same folder.</p></article>
+        <article class="card"><h3><span class="tag t-warn">NEEDS YOU</span></h3><p>An open question, failing CI or a hot machine. When these lines are missing, nothing is waiting on you.</p></article>
+        <article class="card"><h3><span class="tag t-now">CLOSE / STOP</span></h3><p>Close the pane, or stop the whole mod, with one click or <code>/progress close</code> and <code>/progress stop</code>. <code>/progress</code> brings it back.</p></article>
+        <article class="card"><h3><span class="tag t-plan">PLAN</span></h3><p>One bar, and every step with its estimate or time taken. The plan comes back after <code>/clear</code> in the same folder.</p></article>
         <article class="card"><h3><span class="tag t-agents">AGENTS</span></h3><p>Subagents and workflows that are running, coloured by model. Finished ones fold into a single line.</p></article>
         <article class="card"><h3><span class="tag t-sys">SYSTEM</span></h3><p>A CPU load sparkline, running builds, simulators and emulators, a connected phone, open PRs with their CI, and your git branch.</p></article>
         <article class="card"><h3><span class="tag t-band">BAND</span></h3><p>One line above the prompt that never changes height: a step track, the count, the estimate, the running or blocked step and one status chip.</p></article>

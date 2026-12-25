@@ -23,16 +23,16 @@ Claude sends its plan to the mod as steps with time estimates. The mod draws the
 
 <table>
 <tr>
-<td width="58%"><img src="./.github/assets/pane.svg" alt="The progress pane: needs you, now, plan, agents and system sections" /></td>
+<td width="58%"><img src="./.github/assets/pane.svg" alt="The progress pane: the plan with its bar and steps, an open question, running agents and system status" /></td>
 <td>
 
 **The pane** (`/progress`) is docked beside the chat.
 
-- **NEEDS YOU**: an open question, a blocked step, failing CI, a hot machine
-- **NOW**: the running step, its timer and a bar against its estimate
-- **PLAN**: every step with its estimate, time taken and a short note
-- **AGENTS**: subagents and workflows that are running, coloured by model. Finished ones fold into one line. Raw shell commands are never shown
-- **SYSTEM**: load sparkline, Gradle/simulator/emulator counts, connected phone, open PRs with CI, git branch
+- **Plan**: the goal, one bar, and every step with its estimate or time taken. A running or blocked step can show a short note
+- **Waiting on you**: an open question, failing CI, a hot machine
+- **Agents**: subagents and workflows that are running, coloured by model. Finished ones fold into one line. Raw shell commands are never shown
+- **System**: git branch, open PRs with CI, load sparkline, Gradle/simulator/emulator counts, connected phone
+- **■ Stop** and **✕ Close**, at the top right
 
 </td>
 </tr>
@@ -51,8 +51,12 @@ Claude sends its plan to the mod as steps with time estimates. The mod draws the
 
 | Command | Does |
 | --- | --- |
-| `/progress` | Open the pane |
-| `/heat` | Open the pane and refresh the machine status |
+| `/progress` | Open the pane, and start the mod again after a stop |
+| `/progress close` | Close the pane. The band stays |
+| `/progress stop` | Turn the mod off: no pane, band, notices or instructions to Claude, and tool rows show again |
+| `/heat` | Open the pane and refresh the machine status. After a stop it only prints the status |
+
+Close and stop are remembered: new sessions start the same way until you run `/progress`.
 
 ## Install
 
