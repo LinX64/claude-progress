@@ -1,6 +1,6 @@
 {
   "name": "progress",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Live visual plan beside the chat: step checklist with ETAs, running agents, Mac heat, PRs and git state in a pane and a one-line band",
   "types": "./types/index.d.ts",
   "author": {
