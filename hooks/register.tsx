@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderChildren } from 'claude-code'
 
-import type { Activity, Ask, Desk, Heat, HeatLevel, Job, Plan, Pr, Step, StepStatus } from '../types'
+import type { Activity, Ask, Desk, Heat, HeatLevel, Job, Mode, Plan, Pr, Step, StepStatus } from '../types'
 
 const PANE = 'progress'
 const TOOL = 'mcp__progress__plan'
@@ -16,6 +16,11 @@ const BUILD_KEEP = 30 * 60_000
 const LONG_TURN = 120_000
 const VIEWER = 'http://127.0.0.1:9999/'
 const COL = 7
+const MODE = 'mode'
+const NOTE_MAX = 28
+const NAME_MAX = 32
+const ASK_MAX = 60
+const ROW_MAX = 40
 
 const EMPTY: Plan = { goal: '', steps: [], startedAt: 0 }
 const NO_HEAT: Heat = { level: 'calm', pressure: '', load: 0, loads: [], hot: [], gradle: 0, sims: 0, emus: 0 }
@@ -43,6 +48,7 @@ const desk = atom({ plugin: 'progress', key: 'desk' } as const, NO_DESK, { shape
 const prs = atom({ plugin: 'progress', key: 'prs' } as const, [] as Pr[], { shape: 'prs-1' })
 const jobs = atom({ plugin: 'progress', key: 'jobs' } as const, [] as Job[], { shape: 'jobs-1' })
 const ask = atom({ plugin: 'progress', key: 'ask' } as const, NO_ASK, { shape: 'ask-1' })
+const mode = atom({ plugin: 'progress', key: 'mode' } as const, '' as Mode | '', { shape: 'mode-1' })
 
 const COLOR: Record<StepStatus, string> = {
   done: 'success',
@@ -58,22 +64,25 @@ const SPARK = '▁▂▃▄▅▆▇█'
 
 const GUIDANCE = [
   'The user runs a "progress" mod that draws your work visually beside the chat: a step checklist with timers, the current step and the agents running (never raw commands). Tool rows are hidden from the chat.',
-  `For any task with 2 or more steps, call ${TOOL} before starting, with a short goal and 3-7 steps (titles of 2-5 words), and always give every step an eta: your honest estimate in minutes. Call it again, with the full list, each time a step starts, finishes or gets blocked. Exactly one step is "running" while you work. Put a short result or blocker reason in a step's note.`,
+  `For any task with 2 or more steps, call ${TOOL} before starting, with a goal of at most 5 words and 3-7 steps (titles of 2-3 words), and always give every step an eta: your honest estimate in minutes. Call it again, with the full list, each time a step starts, finishes or gets blocked. Exactly one step is "running" while you work. Add a note only for a blocker or a result that matters, at most 4 words.`,
   'The user finds long chat text tiring. The pane already shows what you do, so chat text is minimal: no narration between tool calls, no restating the plan, no explaining what you are about to do. A final reply is at most 3 short lines (result, then a blocker or one question). Use ✓ ✗ ⚠ marks instead of sentences.',
 ].join('\n')
+
+const STOPPED = `The user stopped the progress mod. Do not call ${TOOL} again and ignore its instructions, including those about short chat text: nothing is drawn beside the chat and tool rows show again.`
+const STARTED = `The user started the progress mod again. Its instructions apply from now on: call ${TOOL} for any task with 2 or more steps.\n${GUIDANCE}`
 
 const SCHEMA = {
   type: 'object',
   properties: {
-    goal: { type: 'string', description: 'One short line: what the whole task is.' },
+    goal: { type: 'string', description: 'The whole task in at most 5 words.' },
     steps: {
       type: 'array',
       items: {
         type: 'object',
         properties: {
-          title: { type: 'string' },
+          title: { type: 'string', description: '2-3 words.' },
           status: { type: 'string', enum: ['pending', 'running', 'done', 'blocked'] },
-          note: { type: 'string', description: 'Optional: blocker reason or short result.' },
+          note: { type: 'string', description: 'Optional: blocker or result, at most 4 words.' },
           eta: { type: 'number', description: 'Estimated minutes this step takes. Always give one.' },
         },
         required: ['title', 'status'],
@@ -108,6 +117,7 @@ const GH_JQ =
 type Chip = { rank: number; text: string; color?: string; isDim?: boolean }
 type Run = { text: string; color: string }
 
+let chosen: Mode | '' = ''
 let ticker: { cancel: () => void } | undefined
 let isTurnLive = false
 let isDeskBusy = false
@@ -132,6 +142,11 @@ function stopTicker(): void {
 }
 
 async function beat($: EngineInterface): Promise<void> {
+  if (chosen === 'off') {
+    stopTicker()
+
+    return
+  }
   try {
     const now = await $.clock.now()
     await update($, tick, () => now)
@@ -160,7 +175,7 @@ function differs(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) !== JSON.stringify(b)
 }
 
-async function pollDesk($: EngineInterface, now: number): Promise<void> {
+async function pollDesk($: EngineInterface, now: number, isAutomatic = true): Promise<void> {
   if (isDeskBusy) {
     return
   }
@@ -168,6 +183,9 @@ async function pollDesk($: EngineInterface, now: number): Promise<void> {
   try {
     const ran = await $.process.run(['/bin/sh', '-c', DESK_SCRIPT], { timeoutMs: 8000 })
     const sec = sections(ran.stdout)
+    if (isAutomatic && chosen === 'off') {
+      return
+    }
     const before = await read($, heat)
     const after = heatOf(sec, before)
     {
@@ -182,7 +200,7 @@ async function pollDesk($: EngineInterface, now: number): Promise<void> {
         await update($, desk, () => value)
       }
     }
-    if (after.level === 'hot' && before.level !== 'hot') {
+    if (isAutomatic && after.level === 'hot' && before.level !== 'hot') {
       const top = after.hot[0]
       $.ui.toast(`Heat: load ${after.load.toFixed(1)}${top ? ` · ${top.name} ${top.cpu}%` : ''}`)
     }
@@ -266,6 +284,85 @@ async function alert($: EngineInterface, text: string): Promise<void> {
   }
 }
 
+async function setMode($: EngineInterface, value: Mode): Promise<void> {
+  chosen = value
+  await update($, mode, () => value)
+  try {
+    await $.store.set(MODE, value)
+  } catch {
+    return
+  }
+}
+
+async function loadMode($: EngineInterface): Promise<void> {
+  const held = await read($, mode)
+  if (held !== '') {
+    chosen = held
+
+    return
+  }
+  try {
+    const saved = await $.store.get(MODE)
+    chosen = saved === 'closed' || saved === 'off' ? saved : 'on'
+  } catch {
+    chosen = 'on'
+  }
+  await update($, mode, () => chosen)
+}
+
+async function keepMode($: EngineInterface): Promise<void> {
+  if (chosen !== '' && (await read($, mode)) !== chosen) {
+    await update($, mode, () => chosen)
+  }
+}
+
+async function showPane($: EngineInterface): Promise<void> {
+  const isRestart = chosen === 'off'
+  await setMode($, 'on')
+  if (isRestart) {
+    await registerPlan($)
+  }
+  await $.ui.open({ id: PANE, title: 'Progress' })
+}
+
+async function closePane($: EngineInterface): Promise<void> {
+  await setMode($, 'closed')
+  await $.ui.close({ id: PANE })
+}
+
+async function stopAll($: EngineInterface): Promise<void> {
+  await setMode($, 'off')
+  isTurnLive = false
+  stopTicker()
+  ended.clear()
+  await update($, turnStart, () => 0)
+  await update($, plan, () => EMPTY)
+  await update($, feed, () => [])
+  await update($, jobs, () => [])
+  await update($, ask, () => NO_ASK)
+  await $.ui.close({ id: PANE })
+}
+
+async function registerPlan($: EngineInterface): Promise<void> {
+  await $.tool.register({
+    name: 'plan',
+    description:
+      'Show the user the plan as a live visual checklist. Send the full step list every call; mark exactly one step running while working.',
+    inputSchema: SCHEMA,
+    isDeferred: false,
+    isReadOnly: true,
+    isConcurrencySafe: true,
+  })
+}
+
+async function resumeTurn($: EngineInterface): Promise<void> {
+  const now = await $.clock.now()
+  isTurnLive = true
+  await update($, turnStart, at => at || now)
+  await update($, tick, () => now)
+  startTicker($)
+}
+
 const CARRY = 'carry'
 const CARRY_KEEP = 2 * 3_600_000
 
@@ -287,6 +384,9 @@ async function saveCarry($: EngineInterface): Promise<void> {
 }
 
 async function restoreCarry($: EngineInterface): Promise<void> {
+  if (chosen === 'off') {
+    return
+  }
   try {
     const carry = (await $.store.get(CARRY)) as Carry | undefined
     if (!carry) {
@@ -311,7 +411,9 @@ async function restoreCarry($: EngineInterface): Promise<void> {
       await update($, tick, () => now)
       startTicker($)
     }
-    void $.ui.open({ id: PANE, title: 'Progress' })
+    if (chosen !== 'closed') {
+      void $.ui.open({ id: PANE, title: 'Progress' })
+    }
   } catch {
     return
   }
@@ -327,34 +429,65 @@ export const register: Register = on => {
   })
 
   on('session.start', async ($, e, next) => {
-    await $.tool.register({
-      name: 'plan',
-      description:
-        'Show the user the plan as a live visual checklist. Send the full step list every call; mark exactly one step running while working.',
-      inputSchema: SCHEMA,
-      isDeferred: false,
-      isReadOnly: true,
-      isConcurrencySafe: true,
+    await loadMode($)
+    await $.command.register({
+      name: 'progress',
+      description: 'Open the progress pane, close it, or stop the mod',
+      argumentHint: 'close | stop',
+      immediate: true,
     })
-    await $.command.register({ name: 'progress', description: 'Open the progress pane (plan, heat, PRs, tasks)' })
-    await $.command.register({ name: 'heat', description: 'Open the progress pane and refresh the heat status' })
+    await $.command.register({ name: 'heat', description: 'Refresh the heat status' })
     await update($, tick, () => 0)
-    await restoreCarry($)
-    void $.ui.open({ id: PANE, title: 'Progress' })
+    if (chosen !== 'off') {
+      await registerPlan($)
+      await restoreCarry($)
+    }
+    if (chosen === 'on') {
+      void $.ui.open({ id: PANE, title: 'Progress' })
+    }
 
     return next(e)
   })
 
-  on('command.run', { command: 'progress' }, async $ => {
-    await $.ui.open({ id: PANE, title: 'Progress' })
+  on('ui.close', async ($, e, next) => {
+    const out = await next(e)
+    if (e.id === PANE && e.origin.kind === 'person' && chosen !== 'off') {
+      await setMode($, 'closed')
+    }
+
+    return out
+  })
+
+  on('command.run', { command: 'progress' }, async ($, e) => {
+    const word = e.args.trim().toLowerCase()
+    if (word === 'close') {
+      if (chosen === 'off') {
+        return { text: 'Already stopped.' }
+      }
+      await closePane($)
+
+      return { text: 'Closed. /progress opens it.' }
+    }
+    if (word === 'stop') {
+      await stopAll($)
+
+      return { text: 'Stopped. /progress starts it.', context: [STOPPED] }
+    }
+    if (word !== '') {
+      return { text: 'Use /progress, /progress close or /progress stop.' }
+    }
+    const isRestart = chosen === 'off'
+    await showPane($)
     void pollDesk($, await $.clock.now())
 
-    return { text: 'Progress pane opened.' }
+    return isRestart ? { text: 'Started.', context: [STARTED] } : { text: 'Opened.' }
   })
 
   on('command.run', { command: 'heat' }, async $ => {
-    await $.ui.open({ id: PANE, title: 'Progress' })
-    await pollDesk($, await $.clock.now())
+    if (chosen !== 'off') {
+      await showPane($)
+    }
+    await pollDesk($, await $.clock.now(), false)
     const now = await read($, heat)
 
     return { text: `Heat: ${now.pressure || 'nominal'}, load ${now.load.toFixed(1)}.` }
@@ -362,11 +495,18 @@ export const register: Register = on => {
 
   on('prompt.compose', async ($, e, next) => {
     const out = await next(e)
+    if (chosen === 'off') {
+      return out
+    }
 
     return { sections: [...out.sections, { id: 'progress:guidance', text: GUIDANCE, scope: 'session' }] }
   })
 
   on('prompt.submit', async ($, e, next) => {
+    await keepMode($)
+    if (chosen === 'off') {
+      return next(e)
+    }
     await restoreCarry($)
     const now = await $.clock.now()
     isTurnLive = true
@@ -389,6 +529,9 @@ export const register: Register = on => {
   })
 
   on('turn.complete', async ($, e, next) => {
+    if (chosen === 'off') {
+      return next(e)
+    }
     const now = await $.clock.now()
     if (e.agentId !== undefined) {
       ended.set(e.agentId, e.reason === 'answer' ? 'completed' : 'failed')
@@ -411,11 +554,11 @@ export const register: Register = on => {
     const blocked = p.steps.find(s => s.status === 'blocked')
     const took = e.durationMs
     const why = blocked
-      ? `⚠ ${blocked.title}`
+      ? `⚠ ${cut(blocked.title, NAME_MAX)}`
       : question
-        ? `? ${question}`
+        ? `? ${cut(question, ASK_MAX)}`
         : took > LONG_TURN && e.reason === 'answer'
-          ? `✓ ${p.goal || 'Done'} · ${clock(took)}`
+          ? `✓ ${cut(p.goal, NAME_MAX) || 'Done'} · ${clock(took)}`
           : ''
     if (why && e.reason !== 'aborted') {
       void alert($, why)
@@ -429,6 +572,9 @@ export const register: Register = on => {
 
   on('agent.spawn', async ($, e, next) => {
     const out = await next(e)
+    if (chosen === 'off') {
+      return out
+    }
     const made = out as { agentId?: unknown; model?: unknown }
     if (typeof made.agentId === 'string') {
       const now = await $.clock.now()
@@ -447,6 +593,9 @@ export const register: Register = on => {
   })
 
   on('tool.run', { tool: TOOL }, async ($, e) => {
+    if (chosen === 'off') {
+      return { result: 'The user stopped the progress mod. Do not call this tool again.' }
+    }
     await restoreCarry($)
     const input = e as unknown as { goal?: unknown; steps?: unknown }
     const now = await $.clock.now()
@@ -464,6 +613,12 @@ export const register: Register = on => {
   })
 
   on('tool.call', async ($, e, next) => {
+    if (chosen === 'off') {
+      return next(e)
+    }
+    if (e.agentId === undefined && !isTurnLive) {
+      await resumeTurn($)
+    }
     if (e.tool === TOOL) {
       return next(e)
     }
@@ -504,6 +659,9 @@ export const register: Register = on => {
         }
       }
     }
+    if ((chosen as Mode | '') === 'off') {
+      return ran
+    }
     const kind = BG_KIND[e.tool]
     const taskId = backgroundId(ran.result)
     if (kind && taskId && !isFail) {
@@ -519,7 +677,7 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'UserMessage' }, async ($, e, next) => {
     const task = e.props.task
-    if (task?.id && task.status) {
+    if (task?.id && task.status && chosen !== 'off') {
       ended.set(task.id, task.status)
     }
 
@@ -528,7 +686,7 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'ToolUse' }, async ($, e, next) => {
     const row = e.props
-    if (row.isExpanded === true || HIDDEN_ROWS_KEEP.has(row.tool)) {
+    if ((await read($, mode)) === 'off' || row.isExpanded === true || HIDDEN_ROWS_KEEP.has(row.tool)) {
       return next(e)
     }
     const { Box, Text } = $.ui.resolve(e)
@@ -538,13 +696,13 @@ export const register: Register = on => {
 
     return (
       <Text color="error" wrap="truncate-end">
-        ✗ {describe(row.tool, (row.input ?? {}) as Record<string, unknown>)}
+        ✗ {cut(describe(row.tool, (row.input ?? {}) as Record<string, unknown>), ROW_MAX)}
       </Text>
     )
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    if (e.props.hasSurvey) {
+    if (e.props.hasSurvey || (await read($, mode)) === 'off') {
       return next(e)
     }
     const p = await read($, plan)
@@ -582,7 +740,7 @@ export const register: Register = on => {
             ))}
           {isAllDone && (
             <Text color="success" bold>
-              {' '}✓ {p.goal || 'Done'}
+              {' '}✓ {cut(p.goal, NAME_MAX) || 'Done'}
             </Text>
           )}
           {isAllDone && <Text dimColor> {clock(endOf(p) - p.startedAt)}</Text>}
@@ -595,14 +753,13 @@ export const register: Register = on => {
           )}
           {!isAllDone && blocked && (
             <Text color="warning" bold>
-              {' '}⚠ {blocked.title}
-              {blocked.note ? `: ${blocked.note}` : ''}
+              {' '}⚠ {cut(blocked.title, NAME_MAX)}
             </Text>
           )}
           {!isAllDone && !blocked && step && (
             <Text color="claude" bold>
               {' '}
-              {step.title}
+              {cut(step.title, NAME_MAX)}
             </Text>
           )}
           {!isAllDone && !blocked && step?.startedAt && now > 0 ? <Text dimColor> {clock(now - step.startedAt)}</Text> : ''}
@@ -619,7 +776,7 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Text, Link } = $.ui.resolve(e)
+    const { Box, Text, Link, Button } = $.ui.resolve(e)
     const p = await read($, plan)
     const now = await read($, tick)
     const h8 = await read($, heat)
@@ -636,307 +793,217 @@ export const register: Register = on => {
     const n = p.steps.length
     const done = p.steps.filter(s => s.status === 'done').length
     const isDone = n > 0 && done === n
-    const percent = n > 0 ? Math.round((done / n) * 100) : 0
-    const total = totalEta(p, now)
-    const runStep = p.steps.find(s => s.status === 'running')
-    const stuck = p.steps.filter(s => s.status === 'blocked')
     const building = d.buildStartedAt > 0 && d.buildFinishedAt === 0
-    const flow = work.find(j => j.kind === 'flow' && j.state === 'run')
     const failing = pulls.filter(pr => pr.ci === 'fail')
     const hottest = h8.hot[0]
-    const left = runStep ? etaLeft(runStep, now) : undefined
 
-    const head = (label: string, color?: string) => (
-      <Text color={color} dimColor={color === undefined} bold wrap="truncate-end">
-        {label} {'─'.repeat(Math.max(0, wide - label.length - 1))}
-      </Text>
-    )
     const row = (key: string, body: RenderChildren, right = '', color?: string) => (
       <Box key={key} width={wide} gap={1}>
         <Box flexGrow={1} flexShrink={1}>
           <Text wrap="truncate-end">{body}</Text>
         </Box>
-        <Box width={COL} flexShrink={0}>
-          <Text color={color} dimColor={color === undefined} wrap="truncate-end">
-            {right.padStart(COL)}
-          </Text>
-        </Box>
+        {right !== '' && (
+          <Box width={COL} flexShrink={0}>
+            <Text color={color} dimColor={color === undefined} wrap="truncate-end">
+              {right.padStart(COL)}
+            </Text>
+          </Box>
+        )}
       </Box>
     )
-    const paint = (runs: Run[]) =>
-      runs.map((run, i) => (
-        <Text key={`r${i}`} color={run.color}>
-          {run.text}
-        </Text>
-      ))
 
-    const needs = (q.text !== '' || stuck.length > 0 || h8.level === 'hot' || failing.length > 0) && (
+    const title = isDone ? (
+      <Text color="success" bold>
+        ✓ {cut(p.goal, NAME_MAX) || 'Done'}
+      </Text>
+    ) : n > 0 ? (
+      <Text>
+        <Text bold>{cut(p.goal, NAME_MAX) || 'Plan'}</Text>
+        <Text dimColor>
+          {' '}
+          {done}/{n}
+        </Text>
+      </Text>
+    ) : isLive ? (
+      <Text color="claude" bold>
+        Working
+      </Text>
+    ) : (
+      <Text dimColor>No plan yet</Text>
+    )
+    const barRight = isDone ? clock(endOf(p) - p.startedAt) : n > 0 ? totalEta(p, now) : clock(Math.max(0, now - turn))
+    const bar =
+      (n > 0 || isLive) &&
+      row(
+        'bar',
+        progressLine(p.steps, Math.max(4, wide - COL - 1), phase, isLive, etaFill(p, now)).map((run, i) => (
+          <Text key={`r${i}`} color={run.color}>
+            {run.text}
+          </Text>
+        )),
+        barRight,
+      )
+
+    const needs = (q.text !== '' || h8.level === 'hot' || failing.length > 0) && (
       <Box flexDirection="column">
-        {head('NEEDS YOU', 'warning')}
         {q.text !== '' &&
           row(
             'q',
-            <Text>
-              <Text color="warning" bold>
-                ?{' '}
-              </Text>
-              {q.text}
+            <Text color="warning" bold>
+              ? {cut(q.text, ASK_MAX)}
             </Text>,
           )}
-        {stuck.map((s, i) =>
-          row(
-            `k${i}`,
-            <Text>
-              <Text color="warning" bold>
-                ▲{' '}
-              </Text>
-              {s.title}
-              {cleanNote(s.note) ? <Text dimColor> · {cleanNote(s.note)}</Text> : ''}
-            </Text>,
-          ),
-        )}
         {h8.level === 'hot' &&
           row(
             'h',
             <Text color="error">
-              ● {h8.pressure || 'nominal'} · load {h8.load.toFixed(1)}
+              ● Hot · load {h8.load.toFixed(1)}
               {hottest ? ` · ${hottest.name}` : ''}
             </Text>,
             hottest ? `${hottest.cpu}%` : '',
             'error',
           )}
-        {failing.map(pr =>
-          row(
-            `f${pr.n}`,
-            <Text>
-              <Text color="error" bold>
-                ✗{' '}
-              </Text>
-              #{pr.n} <Text dimColor>{pr.title}</Text>
-            </Text>,
-          ),
-        )}
+        {failing.map(pr => row(`f${pr.n}`, <Text color="error">✗ PR #{pr.n} CI failed</Text>))}
       </Box>
     )
 
-    const nowHead = runStep
-      ? row(
-          'n1',
-          <Text color="claude" bold>
-            {mark('running', pulse)} {runStep.title}
-          </Text>,
-          clock(stepMs(runStep, now)),
-        )
-      : stuck[0]
-        ? row(
-            'n1',
-            <Text color="warning" bold>
-              ▲ {stuck[0].title}
-            </Text>,
-            clock(stepMs(stuck[0], now)),
-          )
-        : isDone
-          ? row(
-              'n1',
-              <Text color="success" bold>
-                ✓ {p.goal || 'Done'}
-              </Text>,
-              clock(endOf(p) - p.startedAt),
-            )
-          : row('n1', isLive ? <Text color="claude">{mark('running', pulse)} working</Text> : <Text dimColor>idle</Text>)
-    const nowBar = row(
-      'n2',
-      paint(progressLine(p.steps, Math.max(4, wide - COL - 1), phase, isLive, etaFill(p, now))),
-      left === undefined ? '' : left < 0 ? `+${brief(-left)}` : `~${brief(left)}`,
-      left !== undefined && left < 0 ? 'warning' : undefined,
-    )
-    const hasNow = isLive || runStep !== undefined || building || flow !== undefined
-
-    const hero =
-      n === 0
-        ? row('ph', <Text dimColor>No plan yet</Text>)
-        : row(
-            'ph',
-            <Text>
-              <Text color={isDone ? 'success' : 'claude'}>{'█'.repeat(Math.round(percent / 10))}</Text>
-              <Text dimColor>{'░'.repeat(10 - Math.round(percent / 10))}</Text>
-              <Text bold color={isDone ? 'success' : stuck.length > 0 ? 'warning' : undefined}>
-                {' '}
-                {String(percent).padStart(3)}% {done}/{n}
-              </Text>
-              <Text dimColor> {p.goal}</Text>
-            </Text>,
-            isDone ? clock(endOf(p) - p.startedAt) : total,
-          )
     const stepper = p.steps.map((s, i) => {
       const isRun = s.status === 'running'
       const isBlock = s.status === 'blocked'
       const ahead = isRun ? etaLeft(s, now) : undefined
       const right =
-        s.status === 'pending' || (isRun && ahead === undefined)
-          ? s.eta !== undefined
-            ? `~${brief(s.eta * 60_000)}`
-            : ''
-          : ahead !== undefined
-            ? ahead < 0
-              ? `+${brief(-ahead)}`
-              : `~${brief(ahead)}`
+        ahead !== undefined
+          ? `${ahead < 0 ? '+' : '~'}${brief(Math.abs(ahead))}`
+          : s.status === 'pending'
+            ? s.eta !== undefined
+              ? `~${brief(s.eta * 60_000)}`
+              : ''
             : stepTime(s, now).trim()
 
       return row(
         `s${i}`,
         <Text>
           <Text color={COLOR[s.status]} bold={isRun || isBlock}>
-            {mark(s.status, pulse)}{' '}
+            {s.status === 'done' ? '✓' : mark(s.status, pulse)}{' '}
           </Text>
           <Text color={isRun ? 'claude' : isBlock ? 'warning' : undefined} bold={isRun || isBlock} dimColor={!isRun && !isBlock}>
-            {s.title}
+            {cut(s.title, NAME_MAX)}
           </Text>
-          {cleanNote(s.note) ? <Text dimColor> {cleanNote(s.note)}</Text> : ''}
+          {(isRun || isBlock) && noteOf(s) ? <Text dimColor> {noteOf(s)}</Text> : ''}
         </Text>,
         right,
+        ahead !== undefined && ahead < 0 ? 'warning' : undefined,
       )
     })
 
     const running = work.filter(j => j.state === 'run')
     const finished = work.filter(j => j.state !== 'run')
     const failed = finished.filter(j => j.state === 'fail').length
-    const jobRows = running.map((j, i) =>
-      row(
-        `j${i}`,
-        <Text>
-          <Text color="claude">{mark('running', pulse)} </Text>
-          <Text bold>{j.name || j.kind}</Text>
-          {j.model !== '' ? (
-            <Text color={MODEL_COLOR[j.model] ?? 'subtle'}>
-              {' '}
-              {j.model}
-            </Text>
-          ) : (
-            ''
+    const hasBuilt = !building && d.buildFinishedAt > 0
+    const agents = (work.length > 0 || building || hasBuilt) && (
+      <Box flexDirection="column">
+        {running.map((j, i) =>
+          row(
+            `j${i}`,
+            <Text>
+              <Text color="claude">↳ </Text>
+              {cut(j.name, NAME_MAX) || j.kind}
+              {j.model !== '' ? <Text color={MODEL_COLOR[j.model] ?? 'subtle'}> {j.model}</Text> : ''}
+            </Text>,
+            clock(Math.max(now, j.startedAt) - j.startedAt),
+          ),
+        )}
+        {finished.length > 0 &&
+          row(
+            'jd',
+            <Text>
+              <Text dimColor>↳ {finished.length - failed} done</Text>
+              {failed > 0 ? <Text color="error"> · {failed} failed</Text> : ''}
+            </Text>,
           )}
-        </Text>,
-        clock(Math.max(now, j.startedAt) - j.startedAt),
-      ),
+        {building && row('bl', <Text dimColor>⚙ building</Text>, clock(Math.max(0, now - d.buildStartedAt)))}
+        {hasBuilt && row('bl', <Text dimColor>⚙ built {brief(Math.max(0, now - d.buildFinishedAt))} ago</Text>)}
+      </Box>
     )
-    const doneRow =
-      finished.length > 0 &&
-      row(
-        'jd',
-        <Text>
-          <Text color="success">✓ {finished.length - failed} done</Text>
-          {failed > 0 ? <Text color="error"> · ✗ {failed} failed</Text> : ''}
-          <Text dimColor> · {finished.map(j => j.name).filter(Boolean).slice(-3).join(', ')}</Text>
-        </Text>,
-      )
-    const buildLine =
-      !building &&
-      d.buildFinishedAt > 0 &&
-      row('bl', <Text dimColor>⚙ built {d.buildTasks} · {brief(Math.max(0, now - d.buildFinishedAt))} ago</Text>)
 
-    const heatChips = [
+    const isCalm = h8.level === 'calm'
+    const heatText = [
       h8.gradle > 0 ? `gradle ${h8.gradle}` : '',
       h8.sims > 0 ? `sim ${h8.sims}` : '',
       h8.emus > 0 ? `emu ${h8.emus}` : '',
+      h8.level === 'warm' && hottest ? `${hottest.name} ${hottest.cpu}%` : '',
     ]
       .filter(Boolean)
       .join(' · ')
-    const isCalm = h8.level === 'calm'
-    const heatRow =
-      h8.loads.length > 0 &&
-      row(
-        'sh',
-        <Text>
-          <Text color={HEAT_COLOR[h8.level]}>● </Text>
-          <Text dimColor={isCalm} color={isCalm ? undefined : HEAT_COLOR[h8.level]}>
-            load {h8.load.toFixed(1)}{' '}
-          </Text>
-          <Text color={HEAT_COLOR[h8.level]} dimColor={isCalm}>
-            {spark(h8.loads)}
-          </Text>
-          <Text dimColor>
-            {heatChips ? `  ${heatChips}` : ''}
-            {!isCalm && hottest ? `  ${hottest.name} ${hottest.cpu}%` : ''}
-          </Text>
-        </Text>,
-      )
-    const isGreen = (pr: Pr) => (pr.ci === 'ok' || pr.ci === 'none') && pr.merge !== 'DIRTY'
-    const loud = pulls.filter(pr => !isGreen(pr))
-    const green = pulls.length - loud.length
-    const prRow =
-      pulls.length > 0 &&
-      row(
-        'sp',
-        <Text>
-          <Text dimColor>PR </Text>
-          {loud.map(pr => (
-            <Text key={`p${pr.n}`}>
-              <Text color={pr.ci === 'wait' && pr.merge !== 'DIRTY' ? 'warning' : 'error'}>
-                {pr.ci === 'fail' ? '✗' : pr.merge === 'DIRTY' ? '⊘' : '◌'}
-              </Text>
-              #{pr.n}{' '}
-            </Text>
-          ))}
-          {green > 0 ? <Text dimColor>{loud.length > 0 ? '· ' : ''}{green} green</Text> : ''}
-        </Text>,
-      )
-    const repoRow =
-      d.repo !== '' &&
-      row(
-        'sr',
-        <Text dimColor>
-          ⎇ {d.branch || d.repo}
-          {d.dirty > 0 ? ` · ${d.dirty} changed` : ''}
-          {d.ahead > 0 ? ` ↑${d.ahead}` : ''}
-          {d.behind > 0 ? ` ↓${d.behind}` : ''}
-          {d.phone !== '' ? ` · phone ${d.phone}` : ''}
-        </Text>,
-      )
+    const loud = pulls.filter(pr => pr.ci !== 'fail' && (pr.ci === 'wait' || pr.merge === 'DIRTY'))
+    const green = pulls.length - loud.length - failing.length
     const isMaestro =
       d.isViewerUp &&
       (live.some(a => a.tool.startsWith('mcp__maestro__')) ||
         work.some(j => j.state === 'run' && /maestro/i.test(j.name)))
-
-    const hasPlan = n > 0 || isLive
-    const hasWork = isLive || work.length > 0 || buildLine !== false
-    const hasSystem = h8.loads.length > 0 || pulls.length > 0 || d.repo !== '' || isMaestro || isLive
-    const isEmpty = !needs && !hasNow && !hasPlan && !hasWork && !hasSystem
+    const system = (h8.loads.length > 0 || pulls.length > 0 || d.repo !== '' || isMaestro) && (
+      <Box flexDirection="column">
+        {d.repo !== '' &&
+          row(
+            'sr',
+            <Text dimColor>
+              ⎇ {cut(d.branch || d.repo, NAME_MAX)}
+              {d.dirty > 0 ? ` ±${d.dirty}` : ''}
+              {d.ahead > 0 ? ` ↑${d.ahead}` : ''}
+              {d.behind > 0 ? ` ↓${d.behind}` : ''}
+            </Text>,
+          )}
+        {loud.length + green > 0 &&
+          row(
+            'sp',
+            <Text>
+              <Text dimColor>PR</Text>
+              {loud.map(pr => (
+                <Text key={`p${pr.n}`} color={pr.merge === 'DIRTY' ? 'error' : 'warning'}>
+                  {' '}
+                  {pr.merge === 'DIRTY' ? '⊘' : '◌'} #{pr.n}
+                </Text>
+              ))}
+              {green > 0 ? <Text color="success"> ✓ {green}</Text> : ''}
+            </Text>,
+          )}
+        {h8.loads.length > 0 &&
+          row(
+            'sh',
+            <Text>
+              <Text color={HEAT_COLOR[h8.level]} dimColor={isCalm}>
+                ● {h8.load.toFixed(1)} {spark(h8.loads.slice(-12))}
+              </Text>
+              {heatText ? <Text dimColor> {heatText}</Text> : ''}
+            </Text>,
+          )}
+        {d.phone !== '' && row('sd', <Text dimColor>▯ {d.phone}</Text>)}
+        {isMaestro && row('sm', <Link href={VIEWER} label="maestro ↗" />)}
+      </Box>
+    )
 
     return (
       <Box flexDirection="column" gap={1} paddingX={1}>
+        <Box flexDirection="column">
+          <Box width={wide} gap={2}>
+            <Box flexGrow={1} flexShrink={1}>
+              <Text wrap="truncate-end">{title}</Text>
+            </Box>
+            <Box flexShrink={0} gap={2}>
+              <Button key="stop" plain onPress={() => stopAll($)}>
+                <Text dimColor>■ Stop</Text>
+              </Button>
+              <Button key="close" plain role="dismiss" onPress={() => closePane($)}>
+                <Text dimColor>✕ Close</Text>
+              </Button>
+            </Box>
+          </Box>
+          {bar}
+        </Box>
         {needs}
-        {hasNow && (
-          <Box flexDirection="column">
-            {head('NOW', isLive || runStep ? 'claude' : undefined)}
-            {nowHead}
-            {nowBar}
-          </Box>
-        )}
-        {(hasPlan || isEmpty) && (
-          <Box flexDirection="column">
-            {head('PLAN')}
-            {hero}
-            {stepper}
-          </Box>
-        )}
-        {hasWork && (
-          <Box flexDirection="column">
-            {head(`AGENTS${running.length > 0 ? ` · ${running.length} running` : ''}`, running.length > 0 ? 'claude' : undefined)}
-            {jobRows}
-            {doneRow}
-            {buildLine}
-            {jobRows.length === 0 && !doneRow && !buildLine && row('w0', <Text dimColor>no agents running</Text>)}
-          </Box>
-        )}
-        {hasSystem && (
-          <Box flexDirection="column">
-            {head('SYSTEM')}
-            {heatRow}
-            {prRow}
-            {repoRow}
-            {(isMaestro || isLive) && row('sm', isMaestro ? <Link href={VIEWER} label="maestro ↗" /> : <Text dimColor>·</Text>)}
-          </Box>
-        )}
+        {n > 0 && <Box flexDirection="column">{stepper}</Box>}
+        {agents}
+        {system}
       </Box>
     )
   })
@@ -1082,9 +1149,6 @@ function ciOf(checks: string[]): Pr['ci'] {
   return 'ok'
 }
 
-
-
-
 function chipsOf(
   s: { ask: Ask; heat: Heat; desk: Desk; prs: Pr[]; jobs: Job[] },
   now: number,
@@ -1168,6 +1232,21 @@ function cleanNote(note: string | undefined): string {
     .filter(w => !(/^[a-z0-9]{7,}$/i.test(w) && /\d/.test(w) && /[a-z]/i.test(w)))
     .join(' ')
     .trim()
+}
+
+function cut(text: string, max: number): string {
+  const line = text.replace(/\s+/g, ' ').trim()
+  if (line.length <= max) {
+    return line
+  }
+  const head = line.slice(0, max - 1)
+  const space = head.lastIndexOf(' ')
+
+  return `${(space > max / 2 ? head.slice(0, space) : head).trimEnd()}…`
+}
+
+function noteOf(s: Step): string {
+  return cut(cleanNote(s.note), NOTE_MAX)
 }
 
 function modelChip(model: string): string {
@@ -1306,8 +1385,6 @@ function mark(status: StepStatus, pulse: boolean): string {
   return status === 'done' ? '●' : status === 'blocked' ? '▲' : '○'
 }
 
-
-
 function spark(values: number[]): string {
   const top = Math.max(8, ...values)
 
@@ -1337,15 +1414,15 @@ function progressLine(
     const s = steps[index]
     if (!s) {
       const isOn = i <= head && i > head - 6
-      push(isOn ? '▓' : '░', isOn ? 'subtle' : 'inactive')
+      push(isOn ? '━' : '─', isOn ? 'claude' : 'inactive')
     } else if (s.status === 'running') {
       const first = Math.ceil((index * cells) / n)
       const span = Math.max(1, Math.ceil(((index + 1) * cells) / n) - first)
       const at = first + ((phase * 2) % span)
       const isOn = fill !== undefined ? i - first < Math.round(fill * span) : isLive && (i === at || i === at + 1)
-      push(isOn ? (fill !== undefined ? '█' : '▓') : '░', 'claude')
+      push(isOn ? '━' : '─', isOn ? 'claude' : 'inactive')
     } else {
-      push(s.status === 'pending' ? '░' : '█', COLOR[s.status])
+      push(s.status === 'pending' ? '─' : '━', COLOR[s.status])
     }
   }
 
