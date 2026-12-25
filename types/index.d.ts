@@ -54,6 +54,7 @@ export type Job = {
   startedAt: number
   endedAt: number
 }
+export type Mode = 'on' | 'closed' | 'off'
 export type Ask = { text: string; at: number }
 
 declare module 'claude-code' {
@@ -68,6 +69,7 @@ declare module 'claude-code' {
       prs: Shaped<Pr[]>
       jobs: Shaped<Job[]>
       ask: Shaped<Ask>
+      mode: Shaped<Mode | ''>
     }
   }
 }
