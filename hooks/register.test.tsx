@@ -59,15 +59,17 @@ const PLAN = {
 } as const
 
 function world(on: On, saved: Record<string, unknown> = {}) {
-  const seen = { opened: 0, closed: 0, tools: 0 }
-  mock.clock(on, { now: 1_000_000 })
+  const seen = { opened: 0, closed: 0, runs: 0, mode: '' }
+  const session = mock.session(on)
+  const time = mock.clock(on, { now: 1_000_000 })
+  on('store.set', (_, e, next) => {
+    seen.mode = e.key === 'mode' ? String(e.value) : seen.mode
+
+    return next(e)
+  })
   mock.store(on, saved)
   on('command.register', (_, e) => ({ value: { command: e.name } }))
-  on('tool.register', () => {
-    seen.tools += 1
-
-    return { value: { tool: 'mcp__progress__plan' } }
-  })
+  on('tool.register', () => ({ value: { tool: 'mcp__progress__plan' } }))
   on('ui.open', () => {
     seen.opened += 1
 
@@ -80,38 +82,46 @@ function world(on: On, saved: Record<string, unknown> = {}) {
   })
   on('session.cwd', () => ({ value: '/work' }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
-  on('process.run', () => ({ deny: 'no processes in tests' }))
+  on('process.run', () => {
+    seen.runs += 1
+
+    return { deny: 'no processes in tests' }
+  })
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+
+    return <Text>engine</Text>
+  })
   on('tool.call', () => ({ result: {} }))
 
-  return seen
+  const told = () => session.appended().map(one => JSON.stringify(one.message.content))
+
+  return { seen, told, time }
 }
 
 test('the pane opens at the start', async ($, on) => {
-  const seen = world(on)
+  const { seen } = world(on)
   await $.session.start(START)
 
   expect(seen.opened).toBe(1)
-  expect(seen.tools).toBe(1)
 })
 
 test('a closed pane stays closed in the next session', async ($, on) => {
-  const seen = world(on, { mode: 'closed' })
+  const { seen } = world(on, { mode: 'closed' })
   await $.session.start(START)
 
   expect(seen.opened).toBe(0)
-  expect(seen.tools).toBe(1)
 })
 
 test('a stopped mod starts nothing in the next session', async ($, on) => {
-  const seen = world(on, { mode: 'off' })
+  const { seen } = world(on, { mode: 'off' })
   await $.session.start(START)
 
   expect(seen.opened).toBe(0)
-  expect(seen.tools).toBe(0)
 })
 
 test('stop ends the plan, and /progress starts it again', async ($, on) => {
-  const seen = world(on)
+  const { seen } = world(on)
   await $.session.start(START)
   await $.tool.run(PLAN)
   const stopped = await $.command.run({ ...TYPED, args: 'stop' })
@@ -129,17 +139,21 @@ test('stop ends the plan, and /progress starts it again', async ($, on) => {
 })
 
 test('the pane has a Close and a Stop button', async ($, on) => {
-  const seen = world(on)
+  const { seen, told } = world(on)
   await $.session.start(START)
   const ui = await $.ui.mount(PANE)
   await ui.press({ key: 'close' })
   expect(seen.closed).toBe(1)
+  expect(seen.mode).toBe('closed')
   await ui.press({ key: 'stop' })
   expect(seen.closed).toBe(2)
+  expect(seen.mode).toBe('off')
+  expect(told()[0]).toContain('user stopped the progress mod')
   await ui.unmount()
 
   const again = await $.command.run({ ...TYPED, args: '' })
   expect(again.text).toBe('Started.')
+  expect(told()[1]).toContain('started the progress mod again')
 })
 
 test('long texts are cut, and a finished step has no note', async ($, on) => {
@@ -156,5 +170,59 @@ test('long texts are cut, and a finished step has no note', async ($, on) => {
   expect(await ui.find({ type: 'Text', text: /seven files/ })).toBeUndefined()
   expect(await ui.find({ type: 'Text', text: /and its tests/ })).toBeUndefined()
   expect(Boolean(await ui.find({ type: 'Text', text: /Rewrite the whole.*…/ }))).toBe(true)
+  await ui.unmount()
+})
+
+const BAND = {
+  plugin: 'progress',
+  component: 'AbovePrompt',
+  surface: 'terminal',
+  props: {
+    hasSurvey: false,
+    isCollapsed: false,
+    isWorking: true,
+    maxRows: 4,
+    bodyColumns: 100,
+    scroll: { offset: 0, bodyRows: 4 },
+    view: {},
+  },
+} as const
+
+test('stop hides the band, and ends the background checks', async ($, on) => {
+  const { seen, time } = world(on)
+  await $.session.start(START)
+  await $.tool.run(PLAN)
+  await $.tool.call({ tool: 'Bash', command: 'ls' })
+  await time.advance(20_000)
+  expect(seen.runs).toBeGreaterThan(0)
+  const before = await $.ui.mount(BAND)
+  expect(Boolean(await before.find({ type: 'Text', text: /Read code/ }))).toBe(true)
+  await before.unmount()
+
+  await $.command.run({ ...TYPED, args: 'stop' })
+  const runs = seen.runs
+  await $.tool.call({ tool: 'Bash', command: 'ls' })
+  await time.advance(120_000)
+  const after = await $.ui.mount(BAND)
+  expect((await after.find({ type: 'Text' }))?.text).toBe('engine')
+  await after.unmount()
+  expect(seen.runs).toBe(runs)
+})
+
+test('/heat leaves a closed pane closed', async ($, on) => {
+  const { seen } = world(on, { mode: 'closed' })
+  await $.session.start(START)
+  await $.command.run({ ...TYPED, command: 'heat', args: '' })
+
+  expect(seen.opened).toBe(0)
+  expect(seen.mode).toBe('')
+})
+
+test('a narrow pane keeps the count', async ($, on) => {
+  world(on)
+  await $.tool.run({ ...PLAN, goal: 'Ship the new import screen' })
+  const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 28 } })
+
+  expect(Boolean(await ui.find({ type: 'Text', text: /^Ship the new.*… 0\/1$/ }))).toBe(true)
   await ui.unmount()
 })

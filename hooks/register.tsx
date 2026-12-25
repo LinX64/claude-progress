@@ -69,6 +69,7 @@ const GUIDANCE = [
 ].join('\n')
 
 const STOPPED = `The user stopped the progress mod. Do not call ${TOOL} again and ignore its instructions, including those about short chat text: nothing is drawn beside the chat and tool rows show again.`
+const REFUSED = 'The user stopped the progress mod. Do not call this tool again.'
 const STARTED = `The user started the progress mod again. Its instructions apply from now on: call ${TOOL} for any task with 2 or more steps.\n${GUIDANCE}`
 
 const SCHEMA = {
@@ -142,7 +143,7 @@ function stopTicker(): void {
 }
 
 async function beat($: EngineInterface): Promise<void> {
-  if (chosen === 'off') {
+  if (isOff()) {
     stopTicker()
 
     return
@@ -151,6 +152,9 @@ async function beat($: EngineInterface): Promise<void> {
     const now = await $.clock.now()
     await update($, tick, () => now)
     await settleJobs($, now)
+    if (isOff()) {
+      return
+    }
     poll($, now)
     if (!isTurnLive && !(await read($, jobs)).some(j => j.state === 'run')) {
       stopTicker()
@@ -183,7 +187,7 @@ async function pollDesk($: EngineInterface, now: number, isAutomatic = true): Pr
   try {
     const ran = await $.process.run(['/bin/sh', '-c', DESK_SCRIPT], { timeoutMs: 8000 })
     const sec = sections(ran.stdout)
-    if (isAutomatic && chosen === 'off') {
+    if (isAutomatic && isOff()) {
       return
     }
     const before = await read($, heat)
@@ -212,7 +216,7 @@ async function pollDesk($: EngineInterface, now: number, isAutomatic = true): Pr
 }
 
 async function pollPrs($: EngineInterface): Promise<void> {
-  if (isPrsBusy || !hasGh) {
+  if (isPrsBusy || !hasGh || isOff()) {
     return
   }
   isPrsBusy = true
@@ -284,6 +288,14 @@ async function alert($: EngineInterface, text: string): Promise<void> {
   }
 }
 
+function isOff(): boolean {
+  return chosen === 'off'
+}
+
+function tell($: EngineInterface, text: string): void {
+  $.session.append({ message: { type: 'user', content: [{ type: 'text', text }] } }).catch(() => undefined)
+}
+
 async function setMode($: EngineInterface, value: Mode): Promise<void> {
   chosen = value
   await update($, mode, () => value)
@@ -317,10 +329,10 @@ async function keepMode($: EngineInterface): Promise<void> {
 }
 
 async function showPane($: EngineInterface): Promise<void> {
-  const isRestart = chosen === 'off'
+  const isRestart = isOff()
   await setMode($, 'on')
   if (isRestart) {
-    await registerPlan($)
+    tell($, STARTED)
   }
   await $.ui.open({ id: PANE, title: 'Progress' })
 }
@@ -332,6 +344,7 @@ async function closePane($: EngineInterface): Promise<void> {
 
 async function stopAll($: EngineInterface): Promise<void> {
   await setMode($, 'off')
+  tell($, STOPPED)
   isTurnLive = false
   stopTicker()
   ended.clear()
@@ -340,6 +353,7 @@ async function stopAll($: EngineInterface): Promise<void> {
   await update($, feed, () => [])
   await update($, jobs, () => [])
   await update($, ask, () => NO_ASK)
+  await $.store.delete(CARRY).catch(() => undefined)
   await $.ui.close({ id: PANE })
 }
 
@@ -384,7 +398,7 @@ async function saveCarry($: EngineInterface): Promise<void> {
 }
 
 async function restoreCarry($: EngineInterface): Promise<void> {
-  if (chosen === 'off') {
+  if (isOff()) {
     return
   }
   try {
@@ -394,7 +408,7 @@ async function restoreCarry($: EngineInterface): Promise<void> {
     }
     const now = await $.clock.now()
     const isMine = carry.cwd === (await $.session.cwd()) && now - carry.at < CARRY_KEEP
-    if (!isMine) {
+    if (!isMine || isOff()) {
       return
     }
     await $.store.delete(CARRY)
@@ -411,7 +425,7 @@ async function restoreCarry($: EngineInterface): Promise<void> {
       await update($, tick, () => now)
       startTicker($)
     }
-    if (chosen !== 'closed') {
+    if (chosen === 'on') {
       void $.ui.open({ id: PANE, title: 'Progress' })
     }
   } catch {
@@ -437,11 +451,9 @@ export const register: Register = on => {
       immediate: true,
     })
     await $.command.register({ name: 'heat', description: 'Refresh the heat status' })
+    await registerPlan($)
     await update($, tick, () => 0)
-    if (chosen !== 'off') {
-      await registerPlan($)
-      await restoreCarry($)
-    }
+    await restoreCarry($)
     if (chosen === 'on') {
       void $.ui.open({ id: PANE, title: 'Progress' })
     }
@@ -451,7 +463,7 @@ export const register: Register = on => {
 
   on('ui.close', async ($, e, next) => {
     const out = await next(e)
-    if (e.id === PANE && e.origin.kind === 'person' && chosen !== 'off') {
+    if (e.id === PANE && e.origin.kind === 'person' && !isOff()) {
       await setMode($, 'closed')
     }
 
@@ -461,7 +473,7 @@ export const register: Register = on => {
   on('command.run', { command: 'progress' }, async ($, e) => {
     const word = e.args.trim().toLowerCase()
     if (word === 'close') {
-      if (chosen === 'off') {
+      if (isOff()) {
         return { text: 'Already stopped.' }
       }
       await closePane($)
@@ -469,22 +481,25 @@ export const register: Register = on => {
       return { text: 'Closed. /progress opens it.' }
     }
     if (word === 'stop') {
+      if (isOff()) {
+        return { text: 'Already stopped.' }
+      }
       await stopAll($)
 
-      return { text: 'Stopped. /progress starts it.', context: [STOPPED] }
+      return { text: 'Stopped. /progress starts it.' }
     }
     if (word !== '') {
       return { text: 'Use /progress, /progress close or /progress stop.' }
     }
-    const isRestart = chosen === 'off'
+    const isRestart = isOff()
     await showPane($)
     void pollDesk($, await $.clock.now())
 
-    return isRestart ? { text: 'Started.', context: [STARTED] } : { text: 'Opened.' }
+    return { text: isRestart ? 'Started.' : 'Opened.' }
   })
 
   on('command.run', { command: 'heat' }, async $ => {
-    if (chosen !== 'off') {
+    if (chosen === 'on') {
       await showPane($)
     }
     await pollDesk($, await $.clock.now(), false)
@@ -495,7 +510,7 @@ export const register: Register = on => {
 
   on('prompt.compose', async ($, e, next) => {
     const out = await next(e)
-    if (chosen === 'off') {
+    if (isOff()) {
       return out
     }
 
@@ -504,7 +519,7 @@ export const register: Register = on => {
 
   on('prompt.submit', async ($, e, next) => {
     await keepMode($)
-    if (chosen === 'off') {
+    if (isOff()) {
       return next(e)
     }
     await restoreCarry($)
@@ -529,7 +544,7 @@ export const register: Register = on => {
   })
 
   on('turn.complete', async ($, e, next) => {
-    if (chosen === 'off') {
+    if (isOff()) {
       return next(e)
     }
     const now = await $.clock.now()
@@ -572,7 +587,7 @@ export const register: Register = on => {
 
   on('agent.spawn', async ($, e, next) => {
     const out = await next(e)
-    if (chosen === 'off') {
+    if (isOff()) {
       return out
     }
     const made = out as { agentId?: unknown; model?: unknown }
@@ -593,8 +608,8 @@ export const register: Register = on => {
   })
 
   on('tool.run', { tool: TOOL }, async ($, e) => {
-    if (chosen === 'off') {
-      return { result: 'The user stopped the progress mod. Do not call this tool again.' }
+    if (isOff()) {
+      return { result: REFUSED }
     }
     await restoreCarry($)
     const input = e as unknown as { goal?: unknown; steps?: unknown }
@@ -605,6 +620,9 @@ export const register: Register = on => {
     const isCarried = steps.some(s => prev.steps.some(o => o.title === s.title))
     const goal = typeof input.goal === 'string' ? input.goal : prev.goal
     const startedAt = (isNewGoal && !isCarried) || prev.startedAt === 0 ? now : prev.startedAt
+    if (isOff()) {
+      return { result: REFUSED }
+    }
     await update($, plan, () => ({ goal, steps, startedAt }))
     await update($, tick, () => now)
     const done = steps.filter(s => s.status === 'done').length
@@ -613,10 +631,10 @@ export const register: Register = on => {
   })
 
   on('tool.call', async ($, e, next) => {
-    if (chosen === 'off') {
+    if (isOff()) {
       return next(e)
     }
-    if (e.agentId === undefined && !isTurnLive) {
+    if (e.agentId === undefined && next.origin.plugin === 'engine' && !isTurnLive) {
       await resumeTurn($)
     }
     if (e.tool === TOOL) {
@@ -659,7 +677,7 @@ export const register: Register = on => {
         }
       }
     }
-    if ((chosen as Mode | '') === 'off') {
+    if (isOff()) {
       return ran
     }
     const kind = BG_KIND[e.tool]
@@ -677,7 +695,7 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'UserMessage' }, async ($, e, next) => {
     const task = e.props.task
-    if (task?.id && task.status && chosen !== 'off') {
+    if (task?.id && task.status && !isOff()) {
       ended.set(task.id, task.status)
     }
 
@@ -686,7 +704,7 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'ToolUse' }, async ($, e, next) => {
     const row = e.props
-    if ((await read($, mode)) === 'off' || row.isExpanded === true || HIDDEN_ROWS_KEEP.has(row.tool)) {
+    if ((await read($, mode)) === 'off' || isOff() || row.isExpanded === true || HIDDEN_ROWS_KEEP.has(row.tool)) {
       return next(e)
     }
     const { Box, Text } = $.ui.resolve(e)
@@ -702,7 +720,7 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    if (e.props.hasSurvey || (await read($, mode)) === 'off') {
+    if (e.props.hasSurvey || (await read($, mode)) === 'off' || isOff()) {
       return next(e)
     }
     const p = await read($, plan)
@@ -812,17 +830,17 @@ export const register: Register = on => {
       </Box>
     )
 
+    const isNarrow = wide < 44
+    const count = n > 0 && !isDone ? ` ${done}/${n}` : ''
+    const goalMax = Math.max(4, Math.min(NAME_MAX, wide - (isNarrow ? 6 : 17) - count.length - (isDone ? 2 : 0)))
     const title = isDone ? (
       <Text color="success" bold>
-        ✓ {cut(p.goal, NAME_MAX) || 'Done'}
+        ✓ {cut(p.goal, goalMax) || 'Done'}
       </Text>
     ) : n > 0 ? (
       <Text>
-        <Text bold>{cut(p.goal, NAME_MAX) || 'Plan'}</Text>
-        <Text dimColor>
-          {' '}
-          {done}/{n}
-        </Text>
+        <Text bold>{cut(p.goal, goalMax) || 'Plan'}</Text>
+        <Text dimColor>{count}</Text>
       </Text>
     ) : isLive ? (
       <Text color="claude" bold>
@@ -991,10 +1009,10 @@ export const register: Register = on => {
             </Box>
             <Box flexShrink={0} gap={2}>
               <Button key="stop" plain onPress={() => stopAll($)}>
-                <Text dimColor>■ Stop</Text>
+                <Text dimColor>{isNarrow ? '■' : '■ Stop'}</Text>
               </Button>
               <Button key="close" plain role="dismiss" onPress={() => closePane($)}>
-                <Text dimColor>✕ Close</Text>
+                <Text dimColor>{isNarrow ? '✕' : '✕ Close'}</Text>
               </Button>
             </Box>
           </Box>

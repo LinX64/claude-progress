@@ -54,7 +54,7 @@ Claude sends its plan to the mod as steps with time estimates. The mod draws the
 | `/progress` | Open the pane, and start the mod again after a stop |
 | `/progress close` | Close the pane. The band stays |
 | `/progress stop` | Turn the mod off: no pane, band, notices or instructions to Claude, and tool rows show again |
-| `/heat` | Open the pane and refresh the machine status. After a stop it only prints the status |
+| `/heat` | Refresh and print the machine status, and bring the pane up unless you closed or stopped it |
 
 Close and stop are remembered: new sessions start the same way until you run `/progress`.
 
@@ -79,7 +79,7 @@ In the desktop app: click **+** next to the prompt box, then **Plugins**, **Add 
 ## Requirements
 
 - A recent Claude Code that loads hooks-module mods.
-- The SYSTEM section uses macOS shell tools (`pmset`, `sysctl`, `ps`, `pgrep`, `nc`). It also uses `gh`, `git` and `adb` when they are installed, and leaves out what it cannot read.
+- The system lines use macOS shell tools (`pmset`, `sysctl`, `ps`, `pgrep`, `nc`). They also use `gh`, `git` and `adb` when they are installed, and leave out what they cannot read.
 
 ## Develop
 
