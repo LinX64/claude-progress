@@ -62,12 +62,19 @@ function world(on: On, saved: Record<string, unknown> = {}) {
   const seen = { opened: 0, closed: 0, runs: 0, mode: '' }
   const session = mock.session(on)
   const time = mock.clock(on, { now: 1_000_000 })
-  on('store.set', (_, e, next) => {
+  const kept = new Map(Object.entries(saved))
+  on('store.get', (_, e) => ({ value: kept.get(e.key) }))
+  on('store.set', (_, e) => {
+    kept.set(e.key, e.value)
     seen.mode = e.key === 'mode' ? String(e.value) : seen.mode
 
-    return next(e)
+    return { value: undefined }
   })
-  mock.store(on, saved)
+  on('store.delete', (_, e) => {
+    kept.delete(e.key)
+
+    return { value: undefined }
+  })
   on('command.register', (_, e) => ({ value: { command: e.name } }))
   on('tool.register', () => ({ value: { tool: 'mcp__progress__plan' } }))
   on('ui.open', () => {
